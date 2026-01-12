@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="pt-pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon Tic-Tac-Toe</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap');
+
+        body {
+            background-color: #020617;
+            color: #f8fafc;
+            font-family: 'Orbitron', sans-serif;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+
+        .cell {
+            width: 100px;
+            height: 100px;
+            background: rgba(30, 41, 59, 0.5);
+            border: 2px solid #334155;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 3rem;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+        }
+
+        .cell:hover {
+            background: rgba(51, 65, 85, 0.8);
+            border-color: #94a3b8;
+        }
+
+        .cell.x {
+            color: #22d3ee;
+            text-shadow: 0 0 15px #22d3ee, 0 0 30px #0891b2;
+        }
+
+        .cell.o {
+            color: #f43f5e;
+            text-shadow: 0 0 15px #f43f5e, 0 0 30px #e11d48;
+        }
+
+        .winning-line {
+            background: rgba(255, 255, 255, 0.1) !important;
+            animation: glow 1s infinite alternate;
+        }
+
+        @keyframes glow {
+            from { box-shadow: inset 0 0 10px rgba(255,255,255,0.1); }
+            to { box-shadow: inset 0 0 30px rgba(255,255,255,0.3); }
+        }
+
+        .status-panel {
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(10px);
+            border: 1px solid #1e293b;
+            box-shadow: 0 0 30px rgba(0,0,0,0.5);
+        }
+
+        button:active {
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="text-center mb-8">
+        <h1 class="text-4xl font-black italic tracking-tighter text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-600 mb-2">
+            NEON GRID
+        </h1>
+        <p class="text-slate-500 text-xs uppercase tracking-[0.4em]">Protocolo de Estratégia</p>
+    </div>
+
+    <div class="status-panel p-6 rounded-2xl mb-6 w-full max-w-[340px]">
+        <div class="flex justify-between items-center mb-4">
+            <div class="text-center">
+                <div class="text-[10px] text-cyan-500 uppercase font-bold mb-1">Jogador X</div>
+                <div id="scoreX" class="text-2xl font-black text-cyan-400">0</div>
+            </div>
+            <div class="text-slate-700 font-black text-xl">VS</div>
+            <div class="text-center">
+                <div class="text-[10px] text-rose-500 uppercase font-bold mb-1">Jogador O</div>
+                <div id="scoreO" class="text-2xl font-black text-rose-500">0</div>
+            </div>
+        </div>
+        
+        <div id="statusText" class="text-center text-sm font-bold text-slate-300 py-2 border-y border-slate-800 uppercase tracking-widest">
+            Vez do Jogador X
+        </div>
+    </div>
+
+    <div id="board" class="grid grid-cols-3 gap-3">
+        <div class="cell rounded-tl-2xl" data-index="0"></div>
+        <div class="cell" data-index="1"></div>
+        <div class="cell rounded-tr-2xl" data-index="2"></div>
+        <div class="cell" data-index="3"></div>
+        <div class="cell" data-index="4"></div>
+        <div class="cell" data-index="5"></div>
+        <div class="cell rounded-bl-2xl" data-index="6"></div>
+        <div class="cell" data-index="7"></div>
+        <div class="cell rounded-br-2xl" data-index="8"></div>
+    </div>
+
+    <div class="mt-10 flex gap-4">
+        <button onclick="resetBoard(true)" class="px-6 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-full text-xs font-bold transition-all border border-slate-700">
+            REINICIAR RUNDA
+        </button>
+        <button id="toggleMode" onclick="toggleMode()" class="px-6 py-2 bg-cyan-900/30 border border-cyan-500/50 text-cyan-400 rounded-full text-xs font-bold hover:bg-cyan-500 hover:text-black transition-all">
+            MODO: PVP
+        </button>
+    </div>
+
+    <script>
+        // --- Motor de Áudio (Web Audio API) ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+        function playSound(freq, type = 'sine', duration = 0.1, volume = 0.1) {
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+
+            oscillator.type = type;
+            oscillator.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            
+            gainNode.gain.setValueAtTime(volume, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+
+            oscillator.start();
+            oscillator.stop(audioCtx.currentTime + duration);
+        }
+
+        const sounds = {
+            moveX: () => playSound(440, 'triangle', 0.1, 0.1),
+            moveO: () => playSound(330, 'triangle', 0.1, 0.1),
+            win: () => {
+                playSound(523.25, 'sine', 0.3, 0.1);
+                setTimeout(() => playSound(659.25, 'sine', 0.3, 0.1), 100);
+                setTimeout(() => playSound(783.99, 'sine', 0.5, 0.1), 200);
+            },
+            draw: () => {
+                playSound(220, 'sawtooth', 0.3, 0.05);
+                setTimeout(() => playSound(110, 'sawtooth', 0.4, 0.05), 150);
+            },
+            click: () => playSound(880, 'sine', 0.05, 0.05)
+        };
+
+        // --- Lógica do Jogo ---
+        let board = ["", "", "", "", "", "", "", "", ""];
+        let currentPlayer = "X";
+        let isGameActive = true;
+        let isVsAI = false;
+        let scores = { X: 0, O: 0 };
+
+        const statusText = document.getElementById('statusText');
+        const cells = document.querySelectorAll('.cell');
+        const scoreXEl = document.getElementById('scoreX');
+        const scoreOEl = document.getElementById('scoreO');
+        const toggleModeBtn = document.getElementById('toggleMode');
+
+        const winningConditions = [
+            [0, 1, 2], [3, 4, 5], [6, 7, 8], // Linhas
+            [0, 3, 6], [1, 4, 7], [2, 5, 8], // Colunas
+            [0, 4, 8], [2, 4, 6]             // Diagonais
+        ];
+
+        function handleCellClick(clickedCellEvent) {
+            // Activa o audio context no primeiro clique (requisito dos browsers)
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+
+            const clickedCell = clickedCellEvent.target;
+            const clickedCellIndex = parseInt(clickedCell.getAttribute('data-index'));
+
+            if (board[clickedCellIndex] !== "" || !isGameActive) return;
+
+            makeMove(clickedCellIndex);
+            
+            if (isGameActive && isVsAI && currentPlayer === "O") {
+                setTimeout(aiMove, 500);
+            }
+        }
+
+        function makeMove(index) {
+            board[index] = currentPlayer;
+            cells[index].innerText = currentPlayer;
+            cells[index].classList.add(currentPlayer.toLowerCase());
+            
+            // Tocar som da jogada
+            if(currentPlayer === "X") sounds.moveX();
+            else sounds.moveO();
+
+            checkResult();
+        }
+
+        function checkResult() {
+            let roundWon = false;
+            let winningLine = [];
+
+            for (let i = 0; i <= 7; i++) {
+                const winCondition = winningConditions[i];
+                let a = board[winCondition[0]];
+                let b = board[winCondition[1]];
+                let c = board[winCondition[2]];
+                
+                if (a === '' || b === '' || c === '') continue;
+                
+                if (a === b && b === c) {
+                    roundWon = true;
+                    winningLine = winCondition;
+                    break;
+                }
+            }
+
+            if (roundWon) {
+                statusText.innerText = `JOGADOR ${currentPlayer} VENCEU!`;
+                statusText.classList.add(currentPlayer === 'X' ? 'text-cyan-400' : 'text-rose-500');
+                scores[currentPlayer]++;
+                updateScores();
+                highlightWinner(winningLine);
+                isGameActive = false;
+                sounds.win();
+                return;
+            }
+
+            if (!board.includes("")) {
+                statusText.innerText = "EMPATE!";
+                statusText.classList.add('text-amber-400');
+                isGameActive = false;
+                sounds.draw();
+                return;
+            }
+
+            currentPlayer = currentPlayer === "X" ? "O" : "X";
+            statusText.innerText = `Vez do Jogador ${currentPlayer}`;
+        }
+
+        function aiMove() {
+            if (!isGameActive) return;
+
+            let move = findBestMove("O");
+            if (move === null) move = findBestMove("X");
+            if (move === null && board[4] === "") move = 4;
+            if (move === null) {
+                const available = board.map((v, i) => v === "" ? i : null).filter(v => v !== null);
+                move = available[Math.floor(Math.random() * available.length)];
+            }
+
+            if (move !== null) makeMove(move);
+        }
+
+        function findBestMove(playerSymbol) {
+            for (let condition of winningConditions) {
+                const [a, b, c] = condition;
+                const vals = [board[a], board[b], board[c]];
+                const count = vals.filter(v => v === playerSymbol).length;
+                const empty = vals.filter(v => v === "").length;
+                
+                if (count === 2 && empty === 1) {
+                    return condition[vals.indexOf("")];
+                }
+            }
+            return null;
+        }
+
+        function highlightWinner(line) {
+            line.forEach(index => {
+                cells[index].classList.add('winning-line');
+            });
+        }
+
+        function updateScores() {
+            scoreXEl.innerText = scores.X;
+            scoreOEl.innerText = scores.O;
+        }
+
+        function resetBoard(withSound = false) {
+            if(withSound) sounds.click();
+            board = ["", "", "", "", "", "", "", "", ""];
+            isGameActive = true;
+            currentPlayer = "X";
+            statusText.innerText = "Vez do Jogador X";
+            statusText.className = "text-center text-sm font-bold text-slate-300 py-2 border-y border-slate-800 uppercase tracking-widest";
+            cells.forEach(cell => {
+                cell.innerText = "";
+                cell.className = "cell";
+                const idx = cell.getAttribute('data-index');
+                if(idx == "0") cell.classList.add('rounded-tl-2xl');
+                if(idx == "2") cell.classList.add('rounded-tr-2xl');
+                if(idx == "6") cell.classList.add('rounded-bl-2xl');
+                if(idx == "8") cell.classList.add('rounded-br-2xl');
+            });
+        }
+
+        function toggleMode() {
+            sounds.click();
+            isVsAI = !isVsAI;
+            toggleModeBtn.innerText = isVsAI ? "MODO: VS IA" : "MODO: PVP";
+            resetBoard();
+            scores = {X: 0, O: 0};
+            updateScores();
+        }
+
+        cells.forEach(cell => cell.addEventListener('click', handleCellClick));
+    </script>
+</body>
+</html>
